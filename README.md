@@ -12,7 +12,7 @@ Serveur MCP local pour extraire des leads Google Maps, enrichir les emails, et e
 
 ## Installation
 ```bash
-cd "C:\Users\<USERNAME>\Documents\google-maps-mcp"
+cd "<CHEMIN_DOSSIER_MCP>"
 npm install
 npx playwright install chromium
 ```
@@ -37,7 +37,7 @@ npm run start
 - Scrape + export XLSX:
   - `Utilise l'outil scrape_and_save_xlsx avec query "plombier paris", maxResults 30, enrichEmails true`
 - Audit des telephones d'un export:
-  - `Utilise l'outil audit_phone_quality avec filePath "C:\\Users\\<USERNAME>\\Documents\\leads\\plombiers_paris_30.xlsx"`
+  - `Utilise l'outil audit_phone_quality avec filePath "<CHEMIN_FICHIER_EXPORT>"` 
 
 ## Memoire projet
 Le contexte et les preferences persistantes sont stockes dans:
@@ -60,11 +60,15 @@ npm run snapshot-memory
   "mcpServers": {
     "google-maps": {
       "command": "node",
-      "args": ["C:\\Users\\<USERNAME>\\Documents\\google-maps-mcp\\src\\server.js"]
+      "args": ["<CHEMIN_DOSSIER_MCP>\\src\\server.js"]
     }
   }
 }
 ```
+
+Remplace:
+- `<CHEMIN_DOSSIER_MCP>` par le chemin local vers ton dossier `google-maps-mcp`
+- `<CHEMIN_FICHIER_EXPORT>` par le chemin complet de ton fichier `.xlsx` ou `.csv`
 
 ## Scripts npm
 - `npm run start`
