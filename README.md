@@ -1,98 +1,60 @@
-﻿# Google Maps MCP (Playwright)
+﻿# Google Maps MCP
 
-Serveur MCP local pour scraper Google Maps depuis Claude ou un autre agent IA compatible MCP.
+[![CI](https://github.com/Sylvestreui/google-maps-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Sylvestreui/google-maps-mcp/actions/workflows/ci.yml)
 
-## Prerequis
+Serveur MCP local pour extraire des leads Google Maps, enrichir les emails, et exporter en CSV/XLSX.
 
+## Stack
 - Node.js 20+
-- npm
+- Playwright
+- MCP SDK
+- ExcelJS
 
 ## Installation
-
 ```bash
 cd "C:\Users\Ecompresta\Documents\google-maps-mcp"
 npm install
 npx playwright install chromium
 ```
 
-## Lancer en local
-
+## Run
 ```bash
 npm run start
 ```
 
-## Outils MCP exposes
+## Outils MCP
+- `get_memory_context`
+- `set_memory_context`
+- `set_memory_preferences`
+- `clear_memory_context`
+- `audit_phone_quality`
+- `scrape_google_maps`
+- `save_leads_csv`
+- `scrape_and_save_csv`
+- `scrape_and_save_xlsx`
 
-0. `get_memory_context`
-- Retourne le contexte, les preferences par defaut, le dernier run, l'historique recent.
+## Exemples rapides
+- Scrape + export XLSX:
+  - `Utilise l'outil scrape_and_save_xlsx avec query "plombier paris", maxResults 30, enrichEmails true`
+- Audit des telephones d'un export:
+  - `Utilise l'outil audit_phone_quality avec filePath "C:\\Users\\Ecompresta\\Documents\\leads\\plombiers_paris_30.xlsx"`
 
-0b. `set_memory_context`
-- Met a jour le contexte persistant:
-  - `project`, `objective`, `notes`
+## Memoire projet
+Le contexte et les preferences persistantes sont stockes dans:
+- `.mcp-memory.json`
 
-0c. `set_memory_preferences`
-- Met a jour les preferences par defaut persistantes:
-  - `maxResults`, `timeoutMs`, `enrichEmails`, `emailMaxSites`, `enableHeadfulFallback`, `headless`, `outputDir`
+Tools associes:
+- `get_memory_context`
+- `set_memory_context`
+- `set_memory_preferences`
+- `clear_memory_context`
 
-0d. `clear_memory_context`
-- Reset complet de la memoire persistante.
+Snapshot manuel:
+```bash
+npm run snapshot-memory
+```
 
-0e. `audit_phone_quality`
-- Analyse la qualite de la colonne telephone dans un export `.xlsx` ou `.csv`.
-- Parametre:
-  - `filePath` (string, requis)
-
-1. `scrape_google_maps`
-- `query` (string, requis)
-- `maxResults` (number, defaut 50)
-- `headless` (boolean, defaut true)
-- `enrichEmails` (boolean, defaut false)
-- `timeoutMs` (number, defaut 90000)
-- `emailMaxSites` (number, defaut 15, limite le nombre de sites enrichis pour eviter les timeouts)
-- `enableHeadfulFallback` (boolean, defaut false, active une tentative visible plus lente)
-
-2. `save_leads_csv`
-- `rows` (array, requis)
-- `outputPath` (string, requis)
-
-3. `scrape_and_save_csv`
-- `query` (string, requis)
-- `outputPath` (string, optionnel)
-- `maxResults` (number, defaut 50)
-- `headless` (boolean, defaut true)
-- `enrichEmails` (boolean, defaut false)
-- `timeoutMs` (number, defaut 90000)
-- `emailMaxSites` (number, defaut 15)
-- `enableHeadfulFallback` (boolean, defaut false)
-
-4. `scrape_and_save_xlsx`
-- `query` (string, requis)
-- `outputPath` (string, optionnel, ex: `C:\\Users\\Ecompresta\\Documents\\leads\\plombiers_paris.xlsx`)
-- `maxResults` (number, defaut 50)
-- `headless` (boolean, defaut true)
-- `enrichEmails` (boolean, defaut false)
-- `timeoutMs` (number, defaut 90000)
-- `emailMaxSites` (number, defaut 15)
-- `enableHeadfulFallback` (boolean, defaut false)
-
-Si `outputPath` est omis, le serveur genere automatiquement un chemin:
-`C:\\Users\\<user>\\Documents\\leads\\<query_slug>_YYYY-MM-DD_HH-mm.(csv|xlsx)`
-
-Astuce: si tu appelles `scrape_and_save_xlsx` sans arguments, le tool renvoie une structure `needs_input` avec les questions a poser (metier, ville, maxResults, enrichEmails).
-
-## Fichier memoire
-
-Le MCP persiste son contexte et son historique dans:
-`google-maps-mcp/.mcp-memory.json`
-
-Exemples:
-- definir l'objectif du projet avec `set_memory_context`
-- fixer des defaults stables (`timeoutMs`, `emailMaxSites`) avec `set_memory_preferences`
-- lire l'etat courant avec `get_memory_context`
-- auditer un export: `audit_phone_quality` avec `filePath`
-
-## Exemple claude_desktop_config.json (Windows)
-
+## Configuration Claude Desktop (Windows)
 ```json
 {
   "mcpServers": {
@@ -104,7 +66,13 @@ Exemples:
 }
 ```
 
-## Notes
+## Scripts npm
+- `npm run start`
+- `npm run dev`
+- `npm run check`
+- `npm run snapshot-memory`
 
-- Le scraping Google Maps peut casser si Google modifie le HTML.
-- Respecte les CGU et la legislation locale (RGPD, usage des donnees).
+## Notes
+- Le HTML Google Maps change regulierement.
+- L'enrichissement email depend des sites (beaucoup n'exposent pas d'email en clair).
+- Respecte les CGU et la legislation applicable (RGPD, usage des donnees).

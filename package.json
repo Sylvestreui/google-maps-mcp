@@ -7,7 +7,8 @@
     "scripts":  {
                     "start":  "node src/server.js",
                     "dev":  "node src/server.js",
-                    "snapshot-memory":  "node scripts/snapshot-memory.js"
+                    "snapshot-memory":  "node scripts/snapshot-memory.js",
+                    "check":  "node --check src/server.js \u0026\u0026 node --check src/scrape.js \u0026\u0026 node --check src/memory.js \u0026\u0026 node --check scripts/snapshot-memory.js"
                 },
     "dependencies":  {
                          "@modelcontextprotocol/sdk":  "^1.12.0",
