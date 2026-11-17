@@ -146,6 +146,23 @@ function collectCandidateUrls(baseUrl, links) {
   return Array.from(out).slice(0, 8);
 }
 
+// Cloudflare "email protection" replaces addresses with a hex string XOR-ed with its first byte,
+// in data-cfemail="..." or /cdn-cgi/l/email-protection#... links.
+function decodeCloudflareEmails(html) {
+  const out = [];
+  const re = /data-cfemail="([0-9a-f]+)"|email-protection#([0-9a-f]+)/gi;
+  let m;
+  while ((m = re.exec(String(html || '')))) {
+    const hex = m[1] || m[2];
+    if (hex.length < 4 || hex.length % 2) continue;
+    const key = parseInt(hex.slice(0, 2), 16);
+    let s = '';
+    for (let i = 2; i < hex.length; i += 2) s += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key);
+    out.push(s);
+  }
+  return out;
+}
+
 async function extractEmailsFromCurrentPage(page) {
   const content = await page.content().catch(() => '');
   const bodyText = await page.locator('body').innerText().catch(() => '');
@@ -154,7 +171,7 @@ async function extractEmailsFromCurrentPage(page) {
     nodes.map((n) => ({ href: n.getAttribute('href') || '', text: n.textContent || '' }))
   ).catch(() => []);
 
-  const candidates = [content, bodyText];
+  const candidates = [content, bodyText, ...decodeCloudflareEmails(content)];
 
   for (const a of hrefs) {
     if (String(a.href || '').toLowerCase().startsWith('mailto:')) {
@@ -209,23 +226,37 @@ async function enrichEmailFromWebsite(browser, websiteUrl, timeoutMs) {
   }
 }
 
-async function enrichRowsEmails(rows, browser, timeoutMs, maxSites) {
-  let found = 0;
-  let attempted = 0;
+// Social pages and Google links never expose an email to a headless browser; crawling them only costs time.
+const NON_CRAWLABLE_SITES = /(^|\.)(facebook\.com|instagram\.com|linkedin\.com|twitter\.com|x\.com|tiktok\.com|youtube\.com|g\.page|google\.[a-z.]+|goo\.gl|pagesjaunes\.fr)$/i;
 
-  for (const row of rows) {
-    if (row.email || !row.website) continue;
-    if (attempted >= maxSites) break;
-    attempted += 1;
-
-    const email = await enrichEmailFromWebsite(browser, row.website, timeoutMs);
-    if (email) {
-      row.email = email;
-      found += 1;
-    }
+function isCrawlableSite(url) {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) && !NON_CRAWLABLE_SITES.test(u.hostname);
+  } catch {
+    return false;
   }
+}
 
-  return { found, attempted };
+async function enrichRowsEmails(rows, browser, timeoutMs, maxSites, concurrency = 4) {
+  const todo = rows.filter((r) => !r.email && r.website && isCrawlableSite(r.website)).slice(0, maxSites);
+  let found = 0;
+  let next = 0;
+
+  const worker = async () => {
+    while (next < todo.length) {
+      const row = todo[next];
+      next += 1;
+      const email = await enrichEmailFromWebsite(browser, row.website, timeoutMs);
+      if (email) {
+        row.email = email;
+        found += 1;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, todo.length) }, worker));
+  return { found, attempted: todo.length };
 }
 
 // The place page lists contact items as [data-item-id] entries: "phone:tel:+33..." and "authority" (website).
@@ -281,7 +312,7 @@ async function scrapeGoogleMaps({
   enrichEmails = false,
   enrichPhones = true,
   timeoutMs = 90000,
-  emailMaxSites = 15,
+  emailMaxSites = 100,
   enableHeadfulFallback = false
 }) {
   if (!query || typeof query !== 'string') {
@@ -366,8 +397,8 @@ async function scrapeGoogleMaps({
     }
 
     if (enrichEmails) {
-      const cappedSites = Math.max(1, Number(emailMaxSites || 15));
-      const primary = await enrichRowsEmails(rows, browser, Math.min(timeoutMs, 25000), Math.min(cappedSites, rows.length));
+      const cappedSites = Math.max(1, Number(emailMaxSites || 100));
+      const primary = await enrichRowsEmails(rows, browser, Math.min(timeoutMs, 15000), Math.min(cappedSites, rows.length));
 
       if (enableHeadfulFallback && headless && primary.found === 0) {
         const remaining = rows.filter((r) => !r.email && r.website);
