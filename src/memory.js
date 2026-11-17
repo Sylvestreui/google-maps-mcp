@@ -15,6 +15,7 @@ function defaultMemory() {
       maxResults: 50,
       timeoutMs: 90000,
       enrichEmails: false,
+      enrichPhones: true,
       emailMaxSites: 15,
       enableHeadfulFallback: false,
       headless: true,

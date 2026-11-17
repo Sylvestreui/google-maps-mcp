@@ -72,6 +72,7 @@ function resolveScrapeOptions(args, memory) {
     maxResults: hasArg(args, 'maxResults') ? toNum(args.maxResults, 50) : toNum(pref.maxResults, 50),
     headless: hasArg(args, 'headless') ? toBool(args.headless, true) : toBool(pref.headless, true),
     enrichEmails: hasArg(args, 'enrichEmails') ? toBool(args.enrichEmails, false) : toBool(pref.enrichEmails, false),
+    enrichPhones: hasArg(args, 'enrichPhones') ? toBool(args.enrichPhones, true) : toBool(pref.enrichPhones, true),
     timeoutMs: hasArg(args, 'timeoutMs') ? toNum(args.timeoutMs, 90000) : toNum(pref.timeoutMs, 90000),
     emailMaxSites: hasArg(args, 'emailMaxSites') ? toNum(args.emailMaxSites, 15) : toNum(pref.emailMaxSites, 15),
     enableHeadfulFallback: hasArg(args, 'enableHeadfulFallback')
@@ -230,6 +231,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           maxResults: { type: 'number' },
           timeoutMs: { type: 'number' },
           enrichEmails: { type: 'boolean' },
+          enrichPhones: { type: 'boolean' },
           emailMaxSites: { type: 'number' },
           enableHeadfulFallback: { type: 'boolean' },
           headless: { type: 'boolean' },
@@ -263,6 +265,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           maxResults: { type: 'number', default: 50 },
           headless: { type: 'boolean', default: true },
           enrichEmails: { type: 'boolean', default: false },
+          enrichPhones: {
+            type: 'boolean',
+            default: true,
+            description: 'Open the place page of results without a phone in the list to read their phone (and website if missing). Slower.'
+          },
           timeoutMs: { type: 'number', default: 90000 },
           emailMaxSites: { type: 'number', default: 15 },
           enableHeadfulFallback: { type: 'boolean', default: false }
@@ -293,6 +300,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           maxResults: { type: 'number', default: 50 },
           headless: { type: 'boolean', default: true },
           enrichEmails: { type: 'boolean', default: false },
+          enrichPhones: {
+            type: 'boolean',
+            default: true,
+            description: 'Open the place page of results without a phone in the list to read their phone (and website if missing). Slower.'
+          },
           timeoutMs: { type: 'number', default: 90000 },
           emailMaxSites: { type: 'number', default: 15 },
           enableHeadfulFallback: { type: 'boolean', default: false }
@@ -311,6 +323,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           maxResults: { type: 'number', default: 50 },
           headless: { type: 'boolean', default: true },
           enrichEmails: { type: 'boolean', default: false },
+          enrichPhones: {
+            type: 'boolean',
+            default: true,
+            description: 'Open the place page of results without a phone in the list to read their phone (and website if missing). Slower.'
+          },
           timeoutMs: { type: 'number', default: 90000 },
           emailMaxSites: { type: 'number', default: 15 },
           enableHeadfulFallback: { type: 'boolean', default: false }
@@ -346,6 +363,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (hasArg(args, 'maxResults')) patch.maxResults = toNum(args.maxResults, 50);
       if (hasArg(args, 'timeoutMs')) patch.timeoutMs = toNum(args.timeoutMs, 90000);
       if (hasArg(args, 'enrichEmails')) patch.enrichEmails = toBool(args.enrichEmails, false);
+      if (hasArg(args, 'enrichPhones')) patch.enrichPhones = toBool(args.enrichPhones, true);
       if (hasArg(args, 'emailMaxSites')) patch.emailMaxSites = toNum(args.emailMaxSites, 15);
       if (hasArg(args, 'enableHeadfulFallback')) patch.enableHeadfulFallback = toBool(args.enableHeadfulFallback, false);
       if (hasArg(args, 'headless')) patch.headless = toBool(args.headless, true);

@@ -191,11 +191,59 @@ async function enrichRowsEmails(rows, browser, timeoutMs, maxSites) {
   return { found, attempted };
 }
 
+// The place page lists contact items as [data-item-id] entries: "phone:tel:+33..." and "authority" (website).
+async function readPlaceDetails(browser, mapsLink, timeoutMs) {
+  let page;
+  try {
+    page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+    await page.goto(mapsLink, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+    // "address" or "oloc" (plus code) is present on every place, so we don't wait out a timeout when there is no phone.
+    await page
+      .waitForSelector('[data-item-id^="phone:"], [data-item-id="address"], [data-item-id="oloc"]', { timeout: timeoutMs })
+      .catch(() => {});
+    return await page.evaluate(() => {
+      const phoneEl = document.querySelector('[data-item-id^="phone:tel:"]');
+      const siteEl = document.querySelector('a[data-item-id="authority"]');
+      return {
+        phone: phoneEl ? (phoneEl.getAttribute('data-item-id') || '').replace(/^phone:tel:/, '') : '',
+        website: siteEl ? siteEl.href || '' : ''
+      };
+    });
+  } catch {
+    return { phone: '', website: '' };
+  } finally {
+    if (page) await page.close().catch(() => {});
+  }
+}
+
+async function enrichRowsFromPlacePages(rows, browser, timeoutMs, concurrency = 3) {
+  const todo = rows.filter((r) => !r.phone && r.maps_link);
+  let found = 0;
+  let next = 0;
+
+  const worker = async () => {
+    while (next < todo.length) {
+      const row = todo[next];
+      next += 1;
+      const details = await readPlaceDetails(browser, row.maps_link, timeoutMs);
+      if (details.phone) {
+        row.phone = details.phone;
+        found += 1;
+      }
+      if (!row.website && details.website) row.website = details.website;
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, todo.length) }, worker));
+  return { found, attempted: todo.length };
+}
+
 async function scrapeGoogleMaps({
   query,
   maxResults = 50,
   headless = true,
   enrichEmails = false,
+  enrichPhones = true,
   timeoutMs = 90000,
   emailMaxSites = 15,
   enableHeadfulFallback = false
@@ -272,6 +320,13 @@ async function scrapeGoogleMaps({
       await page.waitForTimeout(1200);
       const after = await feed.evaluate((el) => el.scrollTop);
       if (after === before) break;
+    }
+
+    rows.splice(maxResults);
+
+    // Before email enrichment, so websites found on place pages can be crawled for emails too.
+    if (enrichPhones) {
+      await enrichRowsFromPlacePages(rows, browser, Math.min(timeoutMs, 20000));
     }
 
     if (enrichEmails) {

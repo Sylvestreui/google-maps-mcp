@@ -33,6 +33,12 @@ npm run start
 - `scrape_and_save_csv`
 - `scrape_and_save_xlsx`
 
+## Telephones depuis la fiche detaillee
+Pour beaucoup de commerces (boulangeries, restaurants...), Google Maps n'affiche pas le telephone dans la liste de resultats.
+Avec `enrichPhones` (active par defaut), chaque resultat sans telephone est ouvert sur sa fiche Google Maps pour y lire le telephone,
+ainsi que le site web s'il manquait. Compter environ 1 seconde de plus par fiche ouverte (3 fiches en parallele).
+Desactiver avec `enrichPhones false` pour un scraping plus rapide.
+
 ## Exemples rapides
 - Scrape + export XLSX:
   - `Utilise l'outil scrape_and_save_xlsx avec query "plombier paris", maxResults 30, enrichEmails true`
