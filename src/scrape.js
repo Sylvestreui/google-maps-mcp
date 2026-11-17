@@ -29,6 +29,41 @@ function extractEmailsFromString(input) {
   return Array.from(uniq);
 }
 
+// Domains that show up in site templates, website builders and tracking scripts, never the business itself.
+const JUNK_EMAIL_DOMAINS = [
+  'example.com', 'example.org', 'example.net', 'exemple.com', 'exemple.fr', 'domain.com', 'domaine.com', 'doe.com',
+  'email.com', 'test.com', 'yourdomain.com', 'votredomaine.com', 'votresite.com', 'mysite.com', 'monsite.com',
+  'e-monsite.com', 'wix.com', 'wixpress.com', 'jimdo.com', 'squarespace.com', 'webflow.io', 'godaddy.com',
+  'sentry.io', 'sentry-next.wixpress.com', 'wordpress.com', 'wordpress.org', 'w3.org', 'schema.org', 'ionos.fr', 'ionos.com'
+];
+const JUNK_EMAIL_LOCALS = /^(name|nom|prenom|prenom\.nom|john|jane|john\.doe|jane\.doe|user|username|your|youremail|votre|votreemail|email|e-mail|mail|exemple|example|test)$/i;
+const FREE_MAIL_DOMAINS = /^(gmail|googlemail|hotmail|outlook|live|yahoo|orange|wanadoo|free|sfr|laposte|icloud|me|gmx|aol|bbox|neuf)\./i;
+
+function isUsableEmail(email, websiteUrl) {
+  const [local, domain] = String(email || '').toLowerCase().split('@');
+  if (!local || !domain) return false;
+  if (/\.(png|jpe?g|gif|webp|svg|css|js|ico)$/.test(domain)) return false; // e.g. "logo@2x.png"
+  if (JUNK_EMAIL_LOCALS.test(local)) return false;
+  let host = '';
+  try { host = new URL(websiteUrl).hostname.toLowerCase(); } catch {}
+  // A site hosted on a builder can legitimately use that builder's domain only if it is that domain.
+  return !JUNK_EMAIL_DOMAINS.some((d) => (domain === d || domain.endsWith(`.${d}`)) && !(host === d || host.endsWith(`.${d}`)));
+}
+
+// Prefer an address on the site's own domain, then a personal mailbox (gmail, orange...), then anything else.
+function pickBestEmail(emails, websiteUrl) {
+  let host = '';
+  try { host = new URL(websiteUrl).hostname.toLowerCase().replace(/^www\./, ''); } catch {}
+  const usable = emails.filter((e) => isUsableEmail(e, websiteUrl));
+  const score = (e) => {
+    const domain = e.split('@')[1];
+    if (host && (domain === host || host.endsWith(`.${domain}`) || domain.endsWith(`.${host}`))) return 2;
+    return FREE_MAIL_DOMAINS.test(domain) ? 1 : 0;
+  };
+  return usable.sort((a, b) => score(b) - score(a))[0] || '';
+}
+
+// Phones are returned in international format; national numbers are assumed to be French (0X XX XX XX XX).
 function normalizePhoneCandidate(raw) {
   let s = String(raw || '').replace(/\u00A0/g, ' ').trim();
   if (!s) return '';
@@ -43,6 +78,8 @@ function normalizePhoneCandidate(raw) {
 
   if (startsWith00 && digits.length > 2) return `+${digits.slice(2)}`;
   if (startsWithPlus) return `+${digits}`;
+  if (digits.length === 10 && digits.startsWith('0')) return `+33${digits.slice(1)}`;
+  if (digits.length === 11 && digits.startsWith('33')) return `+${digits}`;
   return digits;
 }
 
@@ -148,8 +185,8 @@ async function enrichEmailFromWebsite(browser, websiteUrl, timeoutMs) {
 
     await page.goto(websiteUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
 
-    let emails = await extractEmailsFromCurrentPage(page);
-    if (emails.length) return emails[0];
+    let email = pickBestEmail(await extractEmailsFromCurrentPage(page), websiteUrl);
+    if (email) return email;
 
     const links = await page.$$eval('a[href]', (nodes) =>
       nodes.map((n) => ({ href: n.getAttribute('href') || '', label: (n.textContent || '').toLowerCase() }))
@@ -160,8 +197,8 @@ async function enrichEmailFromWebsite(browser, websiteUrl, timeoutMs) {
     for (const target of targets) {
       if (target === page.url()) continue;
       await page.goto(target, { waitUntil: 'domcontentloaded', timeout: timeoutMs }).catch(() => null);
-      emails = await extractEmailsFromCurrentPage(page);
-      if (emails.length) return emails[0];
+      email = pickBestEmail(await extractEmailsFromCurrentPage(page), websiteUrl);
+      if (email) return email;
     }
 
     return '';
@@ -205,8 +242,7 @@ async function readPlaceDetails(browser, mapsLink, timeoutMs) {
       const phoneEl = document.querySelector('[data-item-id^="phone:tel:"]');
       const siteEl = document.querySelector('a[data-item-id="authority"]');
       return {
-        phone: phoneEl ? (phoneEl.getAttribute('data-item-id') || '').replace(/^phone:tel:/, '') : '',
-        website: siteEl ? siteEl.href || '' : ''
+        phone: phoneEl ? (phoneEl.getAttribute('data-item-id') || '').replace(/^phone:tel:/, '') : '',        website: siteEl ? siteEl.href || '' : ''
       };
     });
   } catch {
@@ -227,7 +263,7 @@ async function enrichRowsFromPlacePages(rows, browser, timeoutMs, concurrency = 
       next += 1;
       const details = await readPlaceDetails(browser, row.maps_link, timeoutMs);
       if (details.phone) {
-        row.phone = details.phone;
+        row.phone = normalizePhoneCandidate(details.phone);
         found += 1;
       }
       if (!row.website && details.website) row.website = details.website;
@@ -294,7 +330,7 @@ async function scrapeGoogleMaps({
           const link = anchors.map((a) => a.href || '').find((href) => href && !bad.some((b) => href.includes(b)));
           return link || '';
         }).catch(() => '');
-        const emailFromCard = extractEmailsFromString(phoneRaw)[0] || '';
+        const emailFromCard = pickBestEmail(extractEmailsFromString(phoneRaw), website);
 
         const key = `${name}|${address}|${phone}`.toLowerCase();
         if (seen.has(key)) continue;
@@ -378,5 +414,7 @@ function toCsv(rows) {
 
 module.exports = {
   scrapeGoogleMaps,
-  toCsv
+  toCsv,
+  pickBestEmail,
+  normalizePhoneCandidate
 };
