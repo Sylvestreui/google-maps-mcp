@@ -44,16 +44,20 @@ function timestampNow() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}`;
 }
 
-function defaultOutputPath(query, ext, memory) {
-  const home = os.homedir();
+function outputBaseDir(memory) {
   const prefDir = (memory.preferences && memory.preferences.outputDir) ? String(memory.preferences.outputDir).trim() : '';
-  const leadsDir = prefDir || path.join(home, 'Documents', 'leads');
-  return path.join(leadsDir, `${slugify(query)}_${timestampNow()}.${ext}`);
+  return prefDir || path.join(os.homedir(), 'Documents', 'leads');
 }
 
+function defaultOutputPath(query, ext, memory) {
+  return path.join(outputBaseDir(memory), `${slugify(query)}_${timestampNow()}.${ext}`);
+}
+
+// Relative paths are resolved against the export folder, not the process cwd
+// (Claude Desktop starts the server from its own install directory).
 function resolveOutputPath(query, outputPath, ext, memory) {
   const provided = String(outputPath || '').trim();
-  return provided ? path.resolve(provided) : path.resolve(defaultOutputPath(query, ext, memory));
+  return provided ? path.resolve(outputBaseDir(memory), provided) : path.resolve(defaultOutputPath(query, ext, memory));
 }
 
 function toBool(value, fallback) {
@@ -450,7 +454,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (!outputPath) throw new Error('outputPath is required');
       if (!rows.length) throw new Error('rows is empty. Run scrape_google_maps first, or use scrape_and_save_csv.');
 
-      const resolved = saveCsvFile(rows, path.resolve(outputPath));
+      const resolved = saveCsvFile(rows, resolveOutputPath('', outputPath, 'csv', readMemory()));
       recordRun(runEntry(name, '', {}, rows.length, resolved));
       return { content: [{ type: 'text', text: `CSV saved: ${resolved} (${rows.length} rows)` }] };
     }
