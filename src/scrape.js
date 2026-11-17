@@ -224,10 +224,21 @@ async function scrapeGoogleMaps({
         const name = await card.$eval('.qBF1Pd, .fontHeadlineSmall, h3', (el) => (el.textContent || '').trim()).catch(() => '');
         if (!name) continue;
 
-        const category = await card.$eval('.W4Efsd span:nth-child(1), .UaQhfb', (el) => (el.textContent || '').trim()).catch(() => '');
-        const address = await card.$eval('.W4Efsd span:nth-child(2)', (el) => (el.textContent || '').trim()).catch(() => '');
+        // Info lines are nested .W4Efsd rows: "Category · [icons] · Address", then "Hours · Phone".
+        const info = await card.evaluate((el) => {
+          const lines = [...el.querySelectorAll('.W4Efsd .W4Efsd')];
+          const parts = lines[0]
+            ? [...lines[0].children].map((s) => (s.textContent || '').replace(/^[\s·]+/, '').trim()).filter(Boolean)
+            : [];
+          return {
+            category: parts[0] || '',
+            address: parts.length > 1 ? parts[parts.length - 1] : '',
+            linesText: lines.map((l) => l.textContent || '').join('\n')
+          };
+        }).catch(() => ({ category: '', address: '', linesText: '' }));
+        const { category, address } = info;
         const phoneRaw = await card.innerText().catch(() => '');
-        const phone = extractBestPhoneFromText(phoneRaw);
+        const phone = extractBestPhoneFromText(info.linesText) || extractBestPhoneFromText(phoneRaw);
 
         const mapsLink = await card.$eval('a[href*="/maps/place/"]', (a) => a.href).catch(() => '');
         const website = await card.$$eval('a[href^="http"]', (anchors) => {
